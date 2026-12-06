@@ -383,6 +383,35 @@ class VibeTool:
         except OSError:
             pass
 
+    def record_finding(self, title, severity="medium", location="", evidence="",
+                       recommendation="", cwe="", owasp="", _from_log=False):
+        """Append a structured finding using the configured privacy policy."""
+        level = str(severity).strip().lower()
+        if level not in ("critical", "high", "medium", "low", "info"):
+            level = "medium"
+        session = self.load_session()
+        target = location or (session.get("target", "") if isinstance(session, dict) else "")
+        entry = sanitize_data({
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "tool": str(self.name),
+            "title": str(title),
+            "severity": level,
+            "location": str(target),
+            "evidence": str(evidence or ""),
+            "recommendation": str(recommendation or ""),
+            "cwe": str(cwe or "unclassified"),
+            "owasp": str(owasp or "unclassified"),
+            "auto_captured": bool(_from_log),
+        })
+        path = os.environ.get("VIBE_FINDINGS_FILE") or os.path.join(self.log_dir, "findings.jsonl")
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+            with open(path, "a", encoding="utf-8") as output:
+                output.write(json.dumps(entry) + "\n")
+        except OSError:
+            pass
+        return entry
+
     def banner(self):
         print("================================")
         print(f" \U0001f6e1\ufe0f {self.name.upper()} v{self.version}")
@@ -406,156 +435,50 @@ class VibeTool:
                 return {}
         return {}
 
-    # --- structured findings register ------------------------------------
-    # Every confirmed issue lands in logs/findings.jsonl so lmx, sarif_export
-    # and live_dashboard all read one shape. A tool that only prints has no
-    # receipt; a tool that records is reportable.
-
-    def _known_finding_keys(self):
-        if self._finding_keys is None:
-            keys = set()
-            try:
-                with open(self.findings_file, "r", encoding="utf-8") as handle:
-                    for line in handle:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            item = json.loads(line)
-                        except ValueError:
-                            continue
-                        keys.add((str(item.get("tool", "")),
-                                  str(item.get("title", "")),
-                                  str(item.get("location", ""))))
-            except OSError:
-                pass
-            self._finding_keys = keys
-        return self._finding_keys
-
-    def record_finding(self, title, severity="info", location="", evidence="",
-                       recommendation="", cwe="CWE-200", owasp="A05:2021",
-                       poc=None, **extra):
-        """Append one confirmed finding to the shared JSONL register (deduped)."""
-        key = (str(self.name), str(title), str(location))
-        if key in self._known_finding_keys():
-            self.log(f"Duplicate finding skipped: {title}", "info")
-            return None
-
-        item = {
-            "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
-            "tool": self.name,
-            "version": self.version,
-            "title": title,
-            "severity": str(severity).lower(),
-            "location": location,
-            "evidence": evidence,
-            "recommendation": recommendation,
-            "cwe": cwe,
-            "owasp": owasp,
-        }
-        if poc:
-            item["poc"] = poc
-        for k, v in extra.items():
-            item.setdefault(k, v)
-        item = sanitize_data(item)
-
-        try:
-            os.makedirs(os.path.dirname(os.path.abspath(self.findings_file)), exist_ok=True)
-            with open(self.findings_file, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(item, ensure_ascii=False) + "\n")
-        except OSError as exc:
-            self.log(f"Could not write finding register: {exc}", "warn")
-            return item
-
-        self._known_finding_keys().add(key)
-        self.log(f"[FINDING] {severity.upper()}: {title} @ {location}", "hack")
-        return item
-
-    # --- shared attack-surface graph --------------------------------------
-    # spider / openapi_scout / phantom feed discovered routes in here; the
-    # probes (asymmetric_probe, smuggle_probe, hyperion) read them back so a
-    # crawl on one run makes the next run sharper.
-
-    SURFACE_DEFAULT = {
-        "target": "",
-        "endpoints": [],
-        "params": [],
-        "agent_profile": {},
-        "notes": [],
-        "updated_at": "",
-    }
+    @staticmethod
+    def _surface_summary(session):
+        """Return only non-sensitive observation counts, never reusable values."""
+        if not isinstance(session, dict):
+            return {}
+        summary = session.get("surface_summary")
+        if not isinstance(summary, dict):
+            return {}
+        keys = ("endpoint_count", "form_count", "jwt_count", "tech_count")
+        return {key: summary[key] for key in keys
+                if type(summary.get(key)) is int and summary[key] >= 0}
 
     def get_surface(self):
-        """Read the shared attack-surface graph (safe to call when absent)."""
-        surface = dict(self.SURFACE_DEFAULT)
-        for key, value in self.SURFACE_DEFAULT.items():
-            surface[key] = list(value) if isinstance(value, list) else dict(value) if isinstance(value, dict) else value
-        try:
-            with open(self.surface_file, "r", encoding="utf-8") as handle:
-                loaded = json.load(handle)
-            if isinstance(loaded, dict):
-                for key, value in loaded.items():
-                    if key in surface and isinstance(surface[key], list) and isinstance(value, list):
-                        surface[key] = value
-                    elif key in surface and isinstance(surface[key], dict) and isinstance(value, dict):
-                        surface[key].update(value)
-                    else:
-                        surface[key] = value
-        except (OSError, ValueError):
-            pass
-        return surface
+        """Read observation counts; fall back to a legacy read-only surface map.
 
-    def update_surface(self, **updates):
-        """Merge new endpoints/params/notes into the shared attack-surface graph."""
-        surface = self.get_surface()
-        for key, value in updates.items():
-            if isinstance(value, (list, tuple)) and isinstance(surface.get(key), list):
-                merged = surface[key]
-                seen = set(merged)
-                for item in value:
-                    if item not in seen:
-                        merged.append(item)
-                        seen.add(item)
-            elif isinstance(value, dict) and isinstance(surface.get(key), dict):
-                surface[key].update(value)
-            elif value is not None:
-                surface[key] = value
-        surface["updated_at"] = datetime.datetime.now().isoformat(timespec="seconds")
+        Counts are the only thing VibeTool persists itself. The legacy fallback
+        exists so an older session file still reads instead of crashing a probe;
+        it is never written back and never refreshed with new values.
+        """
+        session = self.load_session()
+        summary = self._surface_summary(session)
+        if summary:
+            return summary
+        legacy = session.get("surface") if isinstance(session, dict) else None
+        return legacy if isinstance(legacy, dict) else {}
 
-        if not surface.get("target"):
-            surface["target"] = str(self.load_session().get("target", ""))
-        try:
-            os.makedirs(os.path.dirname(os.path.abspath(self.surface_file)), exist_ok=True)
-            with open(self.surface_file, "w", encoding="utf-8") as handle:
-                json.dump(sanitize_data(surface), handle, indent=2)
-            self._surface_cache = surface
-        except OSError:
-            pass
-        return surface
+    def update_surface(self, endpoints=None, forms=None, jwt_tokens=None, tech=None, **ignored):
+        """Record observation counts; never persist routes, tokens or profiles.
 
-    # --- concurrent probing -----------------------------------------------
+        Extra keyword arguments are accepted for older call sites and discarded
+        on purpose -- anything reusable belongs in the target, not the session.
+        """
+        session = self.load_session()
+        if not isinstance(session, dict):
+            session = {}
+        summary = self._surface_summary(session)
+        for key, values in (("endpoint_count", endpoints), ("form_count", forms),
+                            ("jwt_count", jwt_tokens), ("tech_count", tech)):
+            if isinstance(values, (list, tuple, set, frozenset)):
+                summary[key] = len(values)
+        session.pop("surface", None)
+        session["surface_summary"] = summary
+        self.save_session(session)
 
-    def parallel_requests(self, tasks, max_workers=20):
-        """Run request dicts concurrently; returns (task, status, body, headers) per task."""
-        from concurrent.futures import ThreadPoolExecutor
-
-        def _one(task):
-            if callable(task):
-                return task()
-            return (task,
-                    *self.safe_request(
-                        task.get("url", ""),
-                        method=task.get("method", "GET"),
-                        data=task.get("data"),
-                        headers=task.get("headers"),
-                        timeout=task.get("timeout", 10),
-                    ))
-
-        if not tasks:
-            return []
-        workers = max(1, min(int(max_workers or 1), len(tasks)))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            return list(pool.map(_one, tasks))
 
     def baseline_probe(self, base_url, timeout=5):
         """Token-probe baseline: fires a random path, returns dict(catch_all, length, body, url, status)."""
