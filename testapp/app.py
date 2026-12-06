@@ -195,9 +195,11 @@ class Handler(BaseHTTPRequestHandler):
         ctype = (self.headers.get("Content-Type") or "").lower()
         if "application/json" in ctype:
             try:
-                return json.loads(raw.decode("utf-8", "replace"))
+                parsed = json.loads(raw.decode("utf-8", "replace"))
             except Exception:
                 return {}
+            # Fuzzers happily POST arrays/scalars; keep the handler dict-shaped.
+            return parsed if isinstance(parsed, dict) else {"raw": parsed}
         return {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}
 
     def _debug_requested(self, qs):

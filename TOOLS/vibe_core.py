@@ -27,6 +27,61 @@ def _read_version():
 
 FRAMEWORK_VERSION = _read_version()
 
+# Tool stem (spaces, not underscores) -> default CWE / OWASP mapping.
+# sarif_export falls back to CWE-200 / A05:2021 for anything not listed, so
+# this only needs to cover the tools whose weakness class is known.
+DEFAULT_TOOL_TAXONOMY = {
+    "ash": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
+    "spider": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
+    "ghost": {"cwe": "CWE-538", "owasp": "A01:2021-Broken Access Control"},
+    "api finder": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
+    "api check": {"cwe": "CWE-200", "owasp": "A05:2021-Security Misconfiguration"},
+    "openapi scout": {"cwe": "CWE-200", "owasp": "API9:2023-Improper Inventory Management"},
+    "cloud scout": {"cwe": "CWE-284", "owasp": "A05:2021-Security Misconfiguration"},
+    "vibe headers": {"cwe": "CWE-693", "owasp": "A05:2021-Security Misconfiguration"},
+    "corscan": {"cwe": "CWE-942", "owasp": "A05:2021-Security Misconfiguration"},
+    "phantom": {"cwe": "CWE-1004", "owasp": "A02:2021-Cryptographic Failures"},
+    "header inject": {"cwe": "CWE-644", "owasp": "A03:2021-Injection"},
+    "smuggle probe": {"cwe": "CWE-525", "owasp": "A05:2021-Security Misconfiguration"},
+    "waf evade": {"cwe": "CWE-693", "owasp": "A05:2021-Security Misconfiguration"},
+    "bot breaker": {"cwe": "CWE-693", "owasp": "A05:2021-Security Misconfiguration"},
+    "nextjs rsc audit": {"cwe": "CWE-288", "owasp": "A01:2021-Broken Access Control"},
+    "leep": {"cwe": "CWE-287", "owasp": "A07:2021-Identification and Authentication Failures"},
+    "aukdoc": {"cwe": "CWE-285", "owasp": "A01:2021-Broken Access Control"},
+    "jwt forge": {"cwe": "CWE-347", "owasp": "A02:2021-Cryptographic Failures"},
+    "axios": {"cwe": "CWE-639", "owasp": "A01:2021-Broken Access Control"},
+    "random roll": {"cwe": "CWE-521", "owasp": "A07:2021-Identification and Authentication Failures"},
+    "authdoc": {"cwe": "CWE-20", "owasp": "A03:2021-Injection"},
+    "fuzz vibe": {"cwe": "CWE-20", "owasp": "A03:2021-Injection"},
+    "biz logic": {"cwe": "CWE-840", "owasp": "A04:2021-Insecure Design"},
+    "redirect": {"cwe": "CWE-601", "owasp": "A01:2021-Broken Access Control"},
+    "traversal sniper": {"cwe": "CWE-22", "owasp": "A01:2021-Broken Access Control"},
+    "ssrf probe": {"cwe": "CWE-918", "owasp": "A10:2021-Server-Side Request Forgery"},
+    "ssrf cloud": {"cwe": "CWE-918", "owasp": "A10:2021-Server-Side Request Forgery"},
+    "prompt injector": {"cwe": "CWE-77", "owasp": "LLM01:2025-Prompt Injection"},
+    "timebomb": {"cwe": "CWE-208", "owasp": "A02:2021-Cryptographic Failures"},
+    "blind sqli": {"cwe": "CWE-89", "owasp": "A03:2021-Injection"},
+    "ssti": {"cwe": "CWE-1336", "owasp": "A03:2021-Injection"},
+    "nosqli": {"cwe": "CWE-943", "owasp": "A03:2021-Injection"},
+    "deserial": {"cwe": "CWE-502", "owasp": "A08:2021-Software and Data Integrity Failures"},
+    "graphql raider": {"cwe": "CWE-770", "owasp": "API4:2023-Unrestricted Resource Consumption"},
+    "racer": {"cwe": "CWE-362", "owasp": "A04:2021-Insecure Design"},
+    "race register": {"cwe": "CWE-362", "owasp": "A04:2021-Insecure Design"},
+    "asymmetric probe": {"cwe": "CWE-770", "owasp": "API4:2023-Unrestricted Resource Consumption"},
+    "credit drain": {"cwe": "CWE-770", "owasp": "API4:2023-Unrestricted Resource Consumption"},
+    "env probe": {"cwe": "CWE-209", "owasp": "A05:2021-Security Misconfiguration"},
+    "key stealer": {"cwe": "CWE-798", "owasp": "A07:2021-Identification and Authentication Failures"},
+    "deep extract": {"cwe": "CWE-798", "owasp": "A07:2021-Identification and Authentication Failures"},
+    "senoria": {"cwe": "CWE-798", "owasp": "A07:2021-Identification and Authentication Failures"},
+    "mcp probe": {"cwe": "CWE-306", "owasp": "A07:2021-Identification and Authentication Failures"},
+    "oauth abuse": {"cwe": "CWE-601", "owasp": "A01:2021-Broken Access Control"},
+    "smuggler": {"cwe": "CWE-444", "owasp": "A03:2021-Injection"},
+    "exploit final": {"cwe": "CWE-79", "owasp": "A03:2021-Injection"},
+    "exploit vault": {"cwe": "CWE-79", "owasp": "A03:2021-Injection"},
+    "poc gen": {"cwe": "CWE-79", "owasp": "A03:2021-Injection"},
+    "vuln chain": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
+}
+
 DEFAULT_TARGET_BASE = (
     os.environ.get("VIBE_BASE_URL") or "http://127.0.0.1:3456"
 ).rstrip("/")
@@ -223,6 +278,24 @@ AuthHandler = _AuthHandler
 urllib.request.install_opener(urllib.request.build_opener(_AuthHandler))
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Surfaces 3xx responses as-is instead of chasing them."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_NO_REDIRECT_OPENER = None
+
+
+def _opener_no_redirect():
+    """Lazily built opener that returns the raw 3xx instead of following it."""
+    global _NO_REDIRECT_OPENER
+    if _NO_REDIRECT_OPENER is None:
+        _NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler, _AuthHandler)
+    return _NO_REDIRECT_OPENER.open
+
+
 class _CaseInsensitiveHeaders(dict):
     def __init__(self, source=None):
         super().__init__()
@@ -260,6 +333,15 @@ class VibeTool:
         self.version = FRAMEWORK_VERSION
         self.session_file = os.environ.get("VIBE_SESSION_FILE") or os.path.join(_root, "vibe_session.json")
         self.log_dir = os.environ.get("VIBE_LOG_DIR") or os.path.join(_root, "logs")
+        # Shared registers read by lmx (report), sarif_export and live_dashboard.
+        self.findings_file = (os.environ.get("VIBE_FINDINGS_FILE")
+                              or os.path.join(self.log_dir, "findings.jsonl"))
+        self.surface_file = (os.environ.get("VIBE_SURFACE_FILE")
+                             or os.path.join(self.log_dir, "attack_surface.json"))
+        self.poc_file = (os.environ.get("VIBE_POC_FILE")
+                         or os.path.join(self.log_dir, "pocs.json"))
+        self._finding_keys = None
+        self._surface_cache = None
 
         try:
             if not os.path.exists(self.log_dir):
@@ -324,6 +406,157 @@ class VibeTool:
                 return {}
         return {}
 
+    # --- structured findings register ------------------------------------
+    # Every confirmed issue lands in logs/findings.jsonl so lmx, sarif_export
+    # and live_dashboard all read one shape. A tool that only prints has no
+    # receipt; a tool that records is reportable.
+
+    def _known_finding_keys(self):
+        if self._finding_keys is None:
+            keys = set()
+            try:
+                with open(self.findings_file, "r", encoding="utf-8") as handle:
+                    for line in handle:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            item = json.loads(line)
+                        except ValueError:
+                            continue
+                        keys.add((str(item.get("tool", "")),
+                                  str(item.get("title", "")),
+                                  str(item.get("location", ""))))
+            except OSError:
+                pass
+            self._finding_keys = keys
+        return self._finding_keys
+
+    def record_finding(self, title, severity="info", location="", evidence="",
+                       recommendation="", cwe="CWE-200", owasp="A05:2021",
+                       poc=None, **extra):
+        """Append one confirmed finding to the shared JSONL register (deduped)."""
+        key = (str(self.name), str(title), str(location))
+        if key in self._known_finding_keys():
+            self.log(f"Duplicate finding skipped: {title}", "info")
+            return None
+
+        item = {
+            "timestamp": datetime.datetime.now().isoformat(timespec="seconds"),
+            "tool": self.name,
+            "version": self.version,
+            "title": title,
+            "severity": str(severity).lower(),
+            "location": location,
+            "evidence": evidence,
+            "recommendation": recommendation,
+            "cwe": cwe,
+            "owasp": owasp,
+        }
+        if poc:
+            item["poc"] = poc
+        for k, v in extra.items():
+            item.setdefault(k, v)
+        item = sanitize_data(item)
+
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(self.findings_file)), exist_ok=True)
+            with open(self.findings_file, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            self.log(f"Could not write finding register: {exc}", "warn")
+            return item
+
+        self._known_finding_keys().add(key)
+        self.log(f"[FINDING] {severity.upper()}: {title} @ {location}", "hack")
+        return item
+
+    # --- shared attack-surface graph --------------------------------------
+    # spider / openapi_scout / phantom feed discovered routes in here; the
+    # probes (asymmetric_probe, smuggle_probe, hyperion) read them back so a
+    # crawl on one run makes the next run sharper.
+
+    SURFACE_DEFAULT = {
+        "target": "",
+        "endpoints": [],
+        "params": [],
+        "agent_profile": {},
+        "notes": [],
+        "updated_at": "",
+    }
+
+    def get_surface(self):
+        """Read the shared attack-surface graph (safe to call when absent)."""
+        surface = dict(self.SURFACE_DEFAULT)
+        for key, value in self.SURFACE_DEFAULT.items():
+            surface[key] = list(value) if isinstance(value, list) else dict(value) if isinstance(value, dict) else value
+        try:
+            with open(self.surface_file, "r", encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            if isinstance(loaded, dict):
+                for key, value in loaded.items():
+                    if key in surface and isinstance(surface[key], list) and isinstance(value, list):
+                        surface[key] = value
+                    elif key in surface and isinstance(surface[key], dict) and isinstance(value, dict):
+                        surface[key].update(value)
+                    else:
+                        surface[key] = value
+        except (OSError, ValueError):
+            pass
+        return surface
+
+    def update_surface(self, **updates):
+        """Merge new endpoints/params/notes into the shared attack-surface graph."""
+        surface = self.get_surface()
+        for key, value in updates.items():
+            if isinstance(value, (list, tuple)) and isinstance(surface.get(key), list):
+                merged = surface[key]
+                seen = set(merged)
+                for item in value:
+                    if item not in seen:
+                        merged.append(item)
+                        seen.add(item)
+            elif isinstance(value, dict) and isinstance(surface.get(key), dict):
+                surface[key].update(value)
+            elif value is not None:
+                surface[key] = value
+        surface["updated_at"] = datetime.datetime.now().isoformat(timespec="seconds")
+
+        if not surface.get("target"):
+            surface["target"] = str(self.load_session().get("target", ""))
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(self.surface_file)), exist_ok=True)
+            with open(self.surface_file, "w", encoding="utf-8") as handle:
+                json.dump(sanitize_data(surface), handle, indent=2)
+            self._surface_cache = surface
+        except OSError:
+            pass
+        return surface
+
+    # --- concurrent probing -----------------------------------------------
+
+    def parallel_requests(self, tasks, max_workers=20):
+        """Run request dicts concurrently; returns (task, status, body, headers) per task."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _one(task):
+            if callable(task):
+                return task()
+            return (task,
+                    *self.safe_request(
+                        task.get("url", ""),
+                        method=task.get("method", "GET"),
+                        data=task.get("data"),
+                        headers=task.get("headers"),
+                        timeout=task.get("timeout", 10),
+                    ))
+
+        if not tasks:
+            return []
+        workers = max(1, min(int(max_workers or 1), len(tasks)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(_one, tasks))
+
     def baseline_probe(self, base_url, timeout=5):
         """Token-probe baseline: fires a random path, returns dict(catch_all, length, body, url, status)."""
         token = "vibe-baseline-%s" % datetime.datetime.now().strftime("%H%M%S%f")
@@ -347,7 +580,71 @@ class VibeTool:
             return False
         return (body or "") == baseline.get("body", "")
 
-    def safe_request(self, url, method='GET', data=None, headers=None):
+    # --- soft-404 calibration & WAF challenge detection -------------------
+    # Tools (openapi_scout, nextjs_rsc_audit, ...) gate every 200 on these so
+    # an SPA catch-all shell never reads as an exposed route.
+
+    WAF_CHALLENGE_MARKERS = (
+        "just a moment...", "verifying you are human", "attention required",
+        "checking your browser", "enable javascript and cookies to continue",
+        "cf_chl", "__cf_chl", "challenge-platform", "cdn-cgi/challenge-platform",
+        "are you a robot", "unusual traffic",
+    )
+
+    def calibrate_soft_404(self, base_url):
+        """Probe root + a nonsense control path once and cache the fingerprint."""
+        root_status, root_body, ctrl_status, ctrl_body = baseline_probe(self, base_url)
+        self._soft_404_root_status = root_status
+        self._soft_404_root_body = root_body
+        self._soft_404_ctrl_status = ctrl_status
+        self._soft_404_ctrl_body = ctrl_body
+        shell = _norm_body(root_body)
+        ctrl = _norm_body(ctrl_body)
+        self._soft_404_catch_all = bool(
+            ctrl_status == 200 and ctrl
+            and (ctrl == shell or looks_like_html_shell(ctrl))
+        )
+        if self._soft_404_catch_all:
+            self.log("SPA / catch-all detected (control path returns the app shell) — "
+                     "HTTP 200 alone will NOT count as exposure.", "warn")
+        return self._soft_404_catch_all
+
+    def is_soft_404(self, status, body):
+        """True if a response is really 'this route does not exist'."""
+        if status in (404, 410):
+            return True
+        if status != 200:
+            return False
+        return is_catch_all(
+            getattr(self, "_soft_404_root_body", "") or "",
+            getattr(self, "_soft_404_ctrl_body", "") or "",
+            body or "",
+        )
+
+    def is_waf_challenge(self, status, body, headers=None):
+        """True if the response is an anti-bot interstitial, not real content."""
+        hdrs = headers or {}
+
+        def _h(name):
+            try:
+                return str(hdrs.get(name) or "").lower()
+            except (AttributeError, TypeError):
+                return ""
+
+        if _h("cf-mitigated") == "challenge":
+            return True
+        if _h("x-vercel-mitigated"):
+            return True
+        if _h("x-amzn-waf-action") in ("challenge", "captcha", "block"):
+            return True
+        if status in (403, 429, 503):
+            low = (body or "").lower()
+            if any(marker in low for marker in self.WAF_CHALLENGE_MARKERS):
+                return True
+        return False
+
+    def safe_request(self, url, method='GET', data=None, headers=None, timeout=10,
+                     follow_redirects=True):
         if headers is None:
             headers = {}
         else:
@@ -375,7 +672,8 @@ class VibeTool:
                 headers['Content-Type'] = 'application/json'
 
             req = urllib.request.Request(url, method=method, data=body, headers=headers)
-            with urllib.request.urlopen(req, timeout=10) as response:
+            opener = urllib.request.urlopen if follow_redirects else _opener_no_redirect()
+            with opener(req, timeout=timeout or 10) as response:
                 return response.getcode(), response.read().decode('utf-8', errors='ignore'), _CaseInsensitiveHeaders(response.info())
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode('utf-8', errors='ignore'), _CaseInsensitiveHeaders(e.headers)
