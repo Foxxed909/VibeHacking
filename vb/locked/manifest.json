@@ -38,6 +38,27 @@
     },
     "exploit_vault": {
       "reason": "exploit demonstration tool"
+    },
+    "credstuff": {
+      "reason": "credential stuffing / login brute-force auditor"
+    },
+    "intruder": {
+      "reason": "authenticated multi-account attack engine"
+    },
+    "redteam": {
+      "reason": "autonomous chained kill-chain driver"
+    },
+    "csrf_forge": {
+      "reason": "CSRF confirmation and PoC generator"
+    },
+    "xxe_raider": {
+      "reason": "XXE injection auditor"
+    },
+    "takeover": {
+      "reason": "subdomain takeover detection"
+    },
+    "race_register": {
+      "reason": "race-condition registration abuse auditor"
     }
   }
 }

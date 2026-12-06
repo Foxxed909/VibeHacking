@@ -210,7 +210,8 @@ class HyperionTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(ROOT / "TOOLS/hyperion.py"),
             "--guard", hyperion.GUARD_CODE, "--engine", "python", "-t", url,
             "-r", "5", "-d", "0.1s", "-w", "1"],
-            cwd=ROOT, capture_output=True, text=True, timeout=10)
+            cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("successful RPS", result.stdout)
 

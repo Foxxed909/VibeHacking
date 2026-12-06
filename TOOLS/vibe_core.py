@@ -27,61 +27,6 @@ def _read_version():
 
 FRAMEWORK_VERSION = _read_version()
 
-# Tool stem (spaces, not underscores) -> default CWE / OWASP mapping.
-# sarif_export falls back to CWE-200 / A05:2021 for anything not listed, so
-# this only needs to cover the tools whose weakness class is known.
-DEFAULT_TOOL_TAXONOMY = {
-    "ash": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
-    "spider": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
-    "ghost": {"cwe": "CWE-538", "owasp": "A01:2021-Broken Access Control"},
-    "api finder": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
-    "api check": {"cwe": "CWE-200", "owasp": "A05:2021-Security Misconfiguration"},
-    "openapi scout": {"cwe": "CWE-200", "owasp": "API9:2023-Improper Inventory Management"},
-    "cloud scout": {"cwe": "CWE-284", "owasp": "A05:2021-Security Misconfiguration"},
-    "vibe headers": {"cwe": "CWE-693", "owasp": "A05:2021-Security Misconfiguration"},
-    "corscan": {"cwe": "CWE-942", "owasp": "A05:2021-Security Misconfiguration"},
-    "phantom": {"cwe": "CWE-1004", "owasp": "A02:2021-Cryptographic Failures"},
-    "header inject": {"cwe": "CWE-644", "owasp": "A03:2021-Injection"},
-    "smuggle probe": {"cwe": "CWE-525", "owasp": "A05:2021-Security Misconfiguration"},
-    "waf evade": {"cwe": "CWE-693", "owasp": "A05:2021-Security Misconfiguration"},
-    "bot breaker": {"cwe": "CWE-693", "owasp": "A05:2021-Security Misconfiguration"},
-    "nextjs rsc audit": {"cwe": "CWE-288", "owasp": "A01:2021-Broken Access Control"},
-    "leep": {"cwe": "CWE-287", "owasp": "A07:2021-Identification and Authentication Failures"},
-    "aukdoc": {"cwe": "CWE-285", "owasp": "A01:2021-Broken Access Control"},
-    "jwt forge": {"cwe": "CWE-347", "owasp": "A02:2021-Cryptographic Failures"},
-    "axios": {"cwe": "CWE-639", "owasp": "A01:2021-Broken Access Control"},
-    "random roll": {"cwe": "CWE-521", "owasp": "A07:2021-Identification and Authentication Failures"},
-    "authdoc": {"cwe": "CWE-20", "owasp": "A03:2021-Injection"},
-    "fuzz vibe": {"cwe": "CWE-20", "owasp": "A03:2021-Injection"},
-    "biz logic": {"cwe": "CWE-840", "owasp": "A04:2021-Insecure Design"},
-    "redirect": {"cwe": "CWE-601", "owasp": "A01:2021-Broken Access Control"},
-    "traversal sniper": {"cwe": "CWE-22", "owasp": "A01:2021-Broken Access Control"},
-    "ssrf probe": {"cwe": "CWE-918", "owasp": "A10:2021-Server-Side Request Forgery"},
-    "ssrf cloud": {"cwe": "CWE-918", "owasp": "A10:2021-Server-Side Request Forgery"},
-    "prompt injector": {"cwe": "CWE-77", "owasp": "LLM01:2025-Prompt Injection"},
-    "timebomb": {"cwe": "CWE-208", "owasp": "A02:2021-Cryptographic Failures"},
-    "blind sqli": {"cwe": "CWE-89", "owasp": "A03:2021-Injection"},
-    "ssti": {"cwe": "CWE-1336", "owasp": "A03:2021-Injection"},
-    "nosqli": {"cwe": "CWE-943", "owasp": "A03:2021-Injection"},
-    "deserial": {"cwe": "CWE-502", "owasp": "A08:2021-Software and Data Integrity Failures"},
-    "graphql raider": {"cwe": "CWE-770", "owasp": "API4:2023-Unrestricted Resource Consumption"},
-    "racer": {"cwe": "CWE-362", "owasp": "A04:2021-Insecure Design"},
-    "race register": {"cwe": "CWE-362", "owasp": "A04:2021-Insecure Design"},
-    "asymmetric probe": {"cwe": "CWE-770", "owasp": "API4:2023-Unrestricted Resource Consumption"},
-    "credit drain": {"cwe": "CWE-770", "owasp": "API4:2023-Unrestricted Resource Consumption"},
-    "env probe": {"cwe": "CWE-209", "owasp": "A05:2021-Security Misconfiguration"},
-    "key stealer": {"cwe": "CWE-798", "owasp": "A07:2021-Identification and Authentication Failures"},
-    "deep extract": {"cwe": "CWE-798", "owasp": "A07:2021-Identification and Authentication Failures"},
-    "senoria": {"cwe": "CWE-798", "owasp": "A07:2021-Identification and Authentication Failures"},
-    "mcp probe": {"cwe": "CWE-306", "owasp": "A07:2021-Identification and Authentication Failures"},
-    "oauth abuse": {"cwe": "CWE-601", "owasp": "A01:2021-Broken Access Control"},
-    "smuggler": {"cwe": "CWE-444", "owasp": "A03:2021-Injection"},
-    "exploit final": {"cwe": "CWE-79", "owasp": "A03:2021-Injection"},
-    "exploit vault": {"cwe": "CWE-79", "owasp": "A03:2021-Injection"},
-    "poc gen": {"cwe": "CWE-79", "owasp": "A03:2021-Injection"},
-    "vuln chain": {"cwe": "CWE-200", "owasp": "A01:2021-Broken Access Control"},
-}
-
 DEFAULT_TARGET_BASE = (
     os.environ.get("VIBE_BASE_URL") or "http://127.0.0.1:3456"
 ).rstrip("/")
@@ -479,6 +424,35 @@ class VibeTool:
         session["surface_summary"] = summary
         self.save_session(session)
 
+    def parallel_requests(self, tasks, max_workers=20):
+        """Run a batch of request specs concurrently, preserving input order.
+
+        Each task is a dict with `url` (required) and optional `method`, `data`,
+        `headers`, `timeout`. A callable is also accepted and invoked as-is.
+        Returns one `(task, status, body, headers)` tuple per input task, in the
+        same order, so callers can `zip(results, paths)` without bookkeeping.
+        """
+        from concurrent.futures import ThreadPoolExecutor
+
+        specs = list(tasks or [])
+
+        def _run(task):
+            if callable(task):
+                return task()
+            return (task,
+                    *self.safe_request(
+                        task.get("url", ""),
+                        method=task.get("method", "GET"),
+                        data=task.get("data"),
+                        headers=task.get("headers"),
+                        timeout=task.get("timeout", 10),
+                    ))
+
+        if not specs:
+            return []
+        workers = max(1, min(int(max_workers or 1), len(specs)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            return list(pool.map(_run, specs))
 
     def baseline_probe(self, base_url, timeout=5):
         """Token-probe baseline: fires a random path, returns dict(catch_all, length, body, url, status)."""

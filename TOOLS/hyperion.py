@@ -23,6 +23,13 @@ import time
 import urllib.parse
 import uuid
 
+# Emit UTF-8 regardless of the console code page; Windows pipes default to
+# cp1252 and the banner glyphs raise UnicodeEncodeError mid-run otherwise.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from privacy_guard import privacy_user_agent, sanitize_text
 from vibe_core import VibeTool

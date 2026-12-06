@@ -140,8 +140,35 @@ Candidates to split into a separate `network/` toolkit.
 ---
 
 _Web-app pentest tools + demos + reporting/session utilities in `TOOLS/`, plus
-the Go `maelstrom` load tester. The plan/subscription system has been removed —
+the Go `maelstrom` load tester. The plan/subscription system has been removed -
 the only gates are the load-test allowlist and the `locked` typed-confirmation._
+
+---
+
+## 🕵️ Authenticated & chained attacks (`internal` lineage)
+
+These arrived with the `internal` branch. They assume a valid session rather
+than a blind external attacker, so run them only against a target you own with
+test accounts you created.
+
+| Tool | Role |
+|------|------|
+| `credstuff` | Credential-stuffing / login brute-force auditor — learns the failure response, sprays a wordlist, reports working logins and lockout behavior |
+| `intruder` | Authenticated multi-account engine — cross-account IDOR, horizontal/vertical privilege escalation, session weaknesses |
+| `csrf_forge` | CSRF tester + PoC generator — confirms the bug from a simulated cross-site context, weighted against the cookie's SameSite attribute |
+| `xxe_raider` | XXE injection — local file read, SSRF via XXE, out-of-band exfiltration against a collaborator you control |
+| `takeover` | Subdomain takeover detection — dangling CNAMEs to S3, GitHub Pages, Heroku, Azure, Fastly, Shopify, Netlify |
+| `redteam` | Autonomous chained kill-chain — classifies endpoints by vuln shape, dispatches the matching specialist with derived args |
+
+## 🧪 Offline source health
+
+| Tool | Role |
+|------|------|
+| `benchmark` | Source-health benchmark — compiles and measures every tool **without importing or executing it**; emits JSON for CI comparison |
+
+Operator notes for the above live in [BENCHMARK.md](../BENCHMARK.md) and
+[engagements/](../engagements/). `run_attack_cli.py` is the non-interactive
+driver; `scripts/setup-editions.ps1` / `.sh` stage the internal edition.
 
 
 ---
