@@ -24,6 +24,9 @@ class Ghost(VibeTool):
         self.banner()
         self.log(f"Scanning for exposed assets at: {url}")
 
+        if not self.preflight(url):
+            return 2
+
         root_status, root_body, ctrl_status, ctrl_body = baseline_probe(self, url)
         if is_catch_all(root_body, ctrl_body, root_body) or (
             looks_like_html_shell(root_body) and looks_like_html_shell(ctrl_body)
@@ -55,9 +58,19 @@ class Ghost(VibeTool):
             status, content, headers = self.safe_request(target, method="GET")
             content = content or ""
 
+            # An edge bot gate answers every path with the same challenge page.
+            # Reading those status codes as "exists" invents findings wholesale.
+            if self.is_waf_challenge(status, content, headers):
+                self.log(
+                    "Edge bot challenge detected (Vercel / Cloudflare / AWS) — "
+                    "status codes no longer prove asset existence; stopping asset probe.",
+                    "warn",
+                )
+                break
+
             if status != 200:
                 if status == 403:
-                    self.log(f"Forbidden \u2014 {item} exists but is protected", "pass")
+                    self.log(f"Forbidden \u2014 {item} denied (existence unproven)", "info")
                 elif status == 401:
                     self.log(f"Unauthorized \u2014 {item} requires authentication", "warn")
                 continue
@@ -110,4 +123,4 @@ if __name__ == "__main__":
     parser.add_argument("--url", required=True, help="Target base URL")
     parser.add_argument("-v", "--version", action="version", version="Ghost 1.2.0")
     args = parser.parse_args()
-    Ghost().run(args.url)
+    sys.exit(Ghost().run(args.url))

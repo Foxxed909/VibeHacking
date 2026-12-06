@@ -43,20 +43,24 @@ class CorScan(VibeTool):
                 self.log(f"{label}: no CORS headers returned", "info")
                 continue
 
-            reflected = (acao == origin or acao == '*')
+            # A static '*' is not reflection: it is the same header for every
+            # caller and carries no credentials, so it is not a find on its own.
+            reflected = (acao == origin)
+            wildcard = (acao == '*')
             creds = (acac == 'true')
 
-            if acao == '*' and creds:
-                self.log(f"{label}: wildcard + credentials=true — CRITICAL CORS bypass", "crit")
-                vulns += 1
-            elif reflected and creds:
+            if reflected and creds:
                 self.log(f"{label}: origin reflected ({acao}) + credentials=true — data theft possible", "crit")
                 vulns += 1
             elif reflected:
                 self.log(f"{label}: origin reflected ({acao}) — cross-origin reads allowed", "warn")
                 vulns += 1
-            elif acao == '*':
-                self.log(f"{label}: wildcard (*) — public but no credentials", "warn")
+            elif wildcard and creds:
+                # Browsers reject this pair, but a proxy stripping ACAO can turn
+                # it into a credentialed read, so it stays a warning.
+                self.log(f"{label}: wildcard + credentials=true — rejected by browsers, fix the server", "warn")
+            elif wildcard:
+                self.log(f"{label}: wildcard (*) — public, no credentials", "info")
             else:
                 self.log(f"{label}: CORS policy holds ({acao})", "pass")
 

@@ -9,6 +9,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vibe_core import VibeTool, baseline_probe, is_catch_all, looks_like_html_shell
 from privacy_guard import dns_probes_allowed, privacy_enabled
 
+
+def _text_preview(content, limit=120):
+    """Preview text bodies; describe binaries instead of spraying raw bytes."""
+    sample = content[:limit]
+    head = content[:512]
+    non_text = head.count("\x00") > 0 or sum(1 for ch in sample if ord(ch) < 9) > 5
+    if non_text:
+        return f"binary, magic={content[:4]!r}"
+    return sample.replace("\n", " ").strip()
+
+
 WAF_SIGNATURES = {
     "Cloudflare":   ["cf-ray", "cf-cache-status", "__cfduid"],
     "AWS WAF":      ["x-amzn-requestid", "x-amz-cf-id", "x-amz-apigw-id"],
@@ -118,16 +129,21 @@ class Ash(VibeTool):
 
         for path in PROBE_PATHS:
             target = f"{base}/{path}"
-            status, content, _ = self.safe_request(target)
+            status, content, probe_headers = self.safe_request(target)
             content = content or ""
+
+            if self.is_waf_challenge(status, content, probe_headers):
+                self.log("Edge bot challenge is answering this target — status codes "
+                         "are not evidence of existence; stopping resource probe.", "warn")
+                break
 
             if status == 200:
                 if is_catch_all(root_body, ctrl_body, content):
                     continue
-                preview = content[:120].replace("\n", " ").strip()
+                preview = _text_preview(content)
                 self.log(f"FOUND {path} ({len(content)} bytes) \u2014 {preview}", "hack")
             elif status == 403:
-                self.log(f"Exists but blocked: {path} (403)", "warn")
+                self.log(f"Denied: {path} (403, existence unproven)", "info")
             elif status == 401:
                 self.log(f"Auth required: {path} (401)", "warn")
 

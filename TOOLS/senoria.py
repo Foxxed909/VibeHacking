@@ -256,6 +256,17 @@ def _shannon_entropy(value):
     return -sum((count / total) * math.log(count / total, 2) for count in counts.values())
 
 
+_CODE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$")
+_CODE_METHOD_RE = re.compile(r"\.(get|set|has|is|to|from|push|slice|split|trim)\w*\s*\(")
+
+
+def _looks_like_code_identifier(value):
+    """True for JS property paths, which are code shape, not secret shape."""
+    if not _CODE_IDENTIFIER_RE.match(value):
+        return False
+    return not any(char.isdigit() for char in value)
+
+
 def _is_placeholder(value):
     lowered = value.lower()
     if len(set(value)) <= 4:
@@ -393,7 +404,13 @@ class Senoria(VibeTool):
             value = html.unescape(match.group("value")).strip().strip('"\'')
             if _is_placeholder(value):
                 continue
-            if _shannon_entropy(value) < 3.2 and len(value) < 28:
+            # Minified JS is full of property names that sit next to words like
+            # "secret" or "payment". A dotted identifier is code, not a key.
+            if _looks_like_code_identifier(value):
+                continue
+            if len(value) < 16:
+                continue
+            if _shannon_entropy(value) < 3.8 and len(value) < 32:
                 continue
             name = match.group("name")
             self._record(url, text, match, "Contextual secret value", "medium", "context+entropy", name=name)
