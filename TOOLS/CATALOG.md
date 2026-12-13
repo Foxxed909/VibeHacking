@@ -1,9 +1,10 @@
 # 🧰 VibeHacking Tool Catalog
 
-Every tool in `TOOLS/`, grouped by what it does. All tools inherit from
-[`vibe_core.py`](vibe_core.py) (shared HTTP client, privacy redaction, logging,
-session, banner) and run standalone via `python TOOLS/<tool>.py --url <target>`
-or through the `vibe.py` orchestrator.
+This guide groups selected tools by purpose. See the [full inventory](INVENTORY.md)
+for all Python modules, PowerShell scripts and Go programs. Interfaces vary.
+The shared framework and finding helpers are libraries. The dashboard generator
+is `lmx.py`. The separate `run_lmx.py` wrapper takes a script name and returns
+its process status. A missing script returns 2 and a timeout returns 124.
 
 > **Golden Rule:** these are for apps you **own** or are **explicitly authorized**
 > to test. Load/stress tools are restricted to localhost, private targets, and

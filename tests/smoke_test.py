@@ -17,7 +17,7 @@ Checks
 3. Orchestrator: `vibe.py --help` and `vibe.py list` exit cleanly.
 4. Tool sweep: every CLI tool answers `--help` with exit code 0.
 
-Mutating / non-CLI files are compile-checked but skipped in the runtime sweep.
+Library initialization is counted separately. Maintenance scripts are compile-checked.
 """
 import os
 import py_compile
@@ -31,8 +31,8 @@ PY = sys.executable
 # Compile-checked but skipped in the runtime `--help` sweep:
 #   - vibe_core: shared base library, no CLI
 #   - privacy_guard: shared privacy/redaction helpers, no CLI
-#   - lmx: report generator with no argparse (would run, not print help)
 #   - add_version_flags: dev utility that rewrites files
+LIBRARY_CHECKS = {"attack_run.py", "findings.py"}
 SKIP_RUNTIME = {
     "vibe_core.py",
     "privacy_guard.py",
@@ -380,7 +380,8 @@ def main():
         except py_compile.PyCompileError as e:
             rel = os.path.relpath(path, ROOT)
             failures.append(f"compile failed: {rel}: {str(e).splitlines()[0][:160]}")
-    print(f"[PASS] compile-check: {compiled_ok}/{len(py_files)} files OK")
+    compile_status = "PASS" if compiled_ok == len(py_files) else "FAIL"
+    print(f"[{compile_status}] compile-check: {compiled_ok}/{len(py_files)} files OK")
 
     # 3. Orchestrator ------------------------------------------------------
     for sub in (["vibe.py", "--help"], ["vibe.py", "list"]):
@@ -625,8 +626,23 @@ def main():
         print("[PASS] Vercel adapter: preview mode, fail-closed runs, and dashboard auth")
 
     # 4. Tool --help sweep -------------------------------------------------
+    checks += 1
+    code, err = run(["-m", "unittest", "discover", "-s", "tests", "-p", "test_wrapper_status.py"])
+    if code:
+        failures.append(f"Wrapper status regression: {err.strip()[-500:]}")
+    else:
+        print("[PASS] Wrapper exit codes and output streams")
+
+    for module in sorted(LIBRARY_CHECKS):
+        checks += 1
+        code, err = run([os.path.join("TOOLS", module)])
+        if code:
+            failures.append(f"Library {module} exited {code}: {err.strip()[:200]}")
+        else:
+            print(f"[PASS] Library initialization: {module}")
+
     tools = sorted(
-        f for f in os.listdir(TOOLS) if f.endswith(".py") and f not in SKIP_RUNTIME
+        f for f in os.listdir(TOOLS) if f.endswith(".py") and f not in SKIP_RUNTIME and f not in LIBRARY_CHECKS
     )
     helped_ok = 0
     for tool in tools:
@@ -636,7 +652,8 @@ def main():
             failures.append(f"TOOLS/{tool} --help exited {code}: {err.strip()[:200]}")
         else:
             helped_ok += 1
-    print(f"[PASS] --help sweep: {helped_ok}/{len(tools)} tools OK")
+    sweep_status = "PASS" if helped_ok == len(tools) else "FAIL"
+    print(f"[{sweep_status}] --help sweep: {helped_ok}/{len(tools)} processes exited zero")
 
     # Summary --------------------------------------------------------------
     print("-" * 52)
