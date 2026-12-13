@@ -2,7 +2,7 @@
 """
 sarif_export.py — Enterprise SARIF 2.1.0, JUnit XML & JSON Findings Exporter.
 
-Aggregates VibeHacking findings from logs/findings.jsonl (and session logs) into:
+Aggregates VibeHacking findings from logs/findings.jsonl into:
   - SARIF 2.1.0 (reports/vibe.sarif) for GitHub Advanced Security / Code Scanning
   - JUnit XML (reports/vibe-junit.xml) for GitLab CI / Jenkins / Azure DevOps
   - JSON Summary (reports/findings_summary.json) for SIEM / DefectDojo ingestion
@@ -11,7 +11,6 @@ Supports `--fail-on {critical,high,medium,low}` to act as a CI/CD pipeline gate.
 """
 import argparse
 import datetime
-import glob
 import json
 import os
 import re
@@ -49,36 +48,39 @@ class SarifExporter(VibeTool):
         findings = []
         seen = set()
 
-        # 1. Primary source: structured logs/findings.jsonl
+        # Never assign old text logs to the current session target.
         jsonl_path = os.path.join(log_dir, "findings.jsonl")
-        if os.path.isfile(jsonl_path):
-            try:
-                with open(jsonl_path, "r", encoding="utf-8", errors="replace") as fh:
-                    for line in fh:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            item = json.loads(line)
-                        except json.JSONDecodeError:
-                            continue
-                        if not isinstance(item, dict):
-                            continue
-                        item = sanitize_data(item)
-                        if str(item.get("tool", "")).lower() == "sarif exporter":
-                            continue
-                        key = (item.get("tool", ""), item.get("title", ""), item.get("location", ""))
-                        if key not in seen:
-                            seen.add(key)
-                            findings.append(item)
-            except OSError:
-                pass
+        if not os.path.isdir(log_dir):
+            raise FileNotFoundError(log_dir)
+        shared = os.path.realpath(log_dir) == os.path.realpath(os.path.join(_root, "logs"))
+        if not shared or os.path.exists(jsonl_path):
+            with open(jsonl_path, encoding="utf-8") as fh:
+                for number, line in enumerate(fh, 1):
+                    if not line.strip():
+                        continue
+                    try:
+                        item = json.loads(line)
+                    except json.JSONDecodeError as exc:
+                        raise ValueError(f"Invalid findings.jsonl line {number}") from exc
+                    if not isinstance(item, dict):
+                        raise ValueError(f"Expected object on findings.jsonl line {number}")
+                    item = sanitize_data(item)
+                    if str(item.get("tool", "")).lower() == "sarif exporter":
+                        continue
+                    key = tuple(str(item.get(k, "")) for k in ("tool", "title", "location"))
+                    if key not in seen:
+                        seen.add(key)
+                        findings.append(item)
 
-        # 2. Secondary source: reports/senoria_findings.json
+        # Custom log directories must never inherit repository-wide reports.
+        if not shared:
+            return findings
+
+        # Secondary source: reports/senoria_findings.json
         senoria_json = os.path.join(_root, "reports", "senoria_findings.json")
         if os.path.isfile(senoria_json):
             try:
-                with open(senoria_json, "r", encoding="utf-8", errors="replace") as fh:
+                with open(senoria_json, "r", encoding="utf-8") as fh:
                     data = json.load(fh)
                 for f in data.get("findings", []):
                     title = f"Senoria: {f.get('kind', 'Secret')} at line {f.get('line', 1)}"
@@ -97,42 +99,8 @@ class SarifExporter(VibeTool):
                             "cwe": "CWE-798",
                             "owasp": "A02:2021-Cryptographic Failures",
                         })
-            except (OSError, json.JSONDecodeError):
-                pass
-
-        # 3. Fallback: parse session logs if no structured findings were recorded yet
-        if not findings:
-            session_target = self.load_session().get("target", "http://localhost/")
-            for log_file in sorted(glob.glob(os.path.join(log_dir, "*_session.log"))):
-                base = os.path.basename(log_file)
-                tool_stem = base.replace("_session.log", "")
-                if tool_stem in ("lmx", "sarif_exporter", "sarif exporter"):
-                    continue
-                try:
-                    with open(log_file, "r", encoding="utf-8", errors="replace") as fh:
-                        for line in fh:
-                            m = re.search(r"\[(🔴 CRITICAL|🔥 HACK)\]\s*(.+)$", line.strip())
-                            if not m:
-                                continue
-                            tag, msg = m.group(1), m.group(2).strip()
-                            sev = "critical" if "CRITICAL" in tag else "high"
-                            title = f"{tool_stem.upper()}: {msg[:100]}"
-                            key = (tool_stem, title, session_target)
-                            if key not in seen:
-                                seen.add(key)
-                                findings.append({
-                                    "timestamp": "",
-                                    "tool": tool_stem,
-                                    "title": sanitize_text(title),
-                                    "severity": sev,
-                                    "location": sanitize_text(session_target),
-                                    "evidence": sanitize_text(msg),
-                                    "recommendation": "Review the affected endpoint and apply defense-in-depth controls.",
-                                    "cwe": "unclassified",
-                                    "owasp": "unclassified",
-                                })
-                except OSError:
-                    pass
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ValueError("Cannot read shared Senoria findings") from exc
 
         return findings
 
@@ -258,7 +226,11 @@ class SarifExporter(VibeTool):
         junit_path = junit_out or os.path.join(reports_dir, "vibe-junit.xml")
         summary_path = json_out or os.path.join(reports_dir, "findings_summary.json")
 
-        findings = self._collect_findings(log_dir)
+        try:
+            findings = self._collect_findings(log_dir)
+        except (OSError, ValueError) as exc:
+            self.log(f"Cannot read report inputs: {exc}", "fail")
+            return 2
         counts = {sev: 0 for sev in SEVERITY_RANK}
         for f in findings:
             s = str(f.get("severity", "medium")).lower()
@@ -305,7 +277,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="SARIF Exporter - Generate SARIF 2.1.0, JUnit XML, and JSON security reports for CI/CD"
     )
-    parser.add_argument("--log-dir", default=None, help="Source log directory (default: logs/)")
+    parser.add_argument("--log-dir", default=None, help="Directory for findings.jsonl. Use a fresh directory per assessment. Default logs/ also includes shared Senoria reports.")
     parser.add_argument("--sarif-out", default=None, help="Output path for SARIF 2.1.0 file (default: reports/vibe.sarif)")
     parser.add_argument("--junit-out", default=None, help="Output path for JUnit XML file (default: reports/vibe-junit.xml)")
     parser.add_argument("--json-out", default=None, help="Output path for JSON summary (default: reports/findings_summary.json)")
