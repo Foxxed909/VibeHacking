@@ -93,11 +93,11 @@ The [Python 3.9 job](https://github.com/Foxxed909/VibeHacking/actions/runs/49127
 | [hyperion/main.go](hyperion/main.go) | Hyperion performance engine | Outside Python sweep |
 | [maelstrom/main.go](maelstrom/main.go) | Maelstrom load testing engine | Outside Python sweep |
 
-## Confirmed review findings
+## Findings at the baseline commit
 
 - The smoke test printed a pass label for a partial sweep. Its overall exit status correctly indicated failure.
-- The findings and attack_run modules have no standalone entry point. Classify them as library checks separately from help checks.
-- The run_lmx wrapper treats the help option as a filename. Missing scripts, child process failures and timeouts can all result in exit zero. The dashboard generator and this wrapper are separate files.
+- The findings and attack_run modules have no standalone entry point. The revised sweep checks their initialization separately.
+- The original run_lmx wrapper treated the help option as a filename. Missing scripts, child process failures and timeouts could all result in exit zero. The revised wrapper propagates failures and implements help. The dashboard generator and this wrapper are separate files.
 - The catalog's universal standalone usage claim does not apply to libraries, maintenance utilities, PowerShell scripts or Go programs.
 - Shared report inputs can contain historical data. [PR 22](https://github.com/Foxxed909/VibeHacking/pull/22) isolates custom directories and prevents legacy logs from inheriting the active target. Default shared logs still aggregate data.
 
