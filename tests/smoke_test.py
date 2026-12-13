@@ -636,7 +636,8 @@ def main():
             failures.append(f"TOOLS/{tool} --help exited {code}: {err.strip()[:200]}")
         else:
             helped_ok += 1
-    print(f"[PASS] --help sweep: {helped_ok}/{len(tools)} tools OK")
+    sweep_status = "PASS" if helped_ok == len(tools) else "FAIL"
+    print(f"[{sweep_status}] --help sweep: {helped_ok}/{len(tools)} processes exited zero")
 
     # Summary --------------------------------------------------------------
     print("-" * 52)
