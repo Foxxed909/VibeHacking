@@ -63,6 +63,44 @@ class BenchmarkTests(unittest.TestCase):
 
     saved_benchmark = staticmethod(benchmark.benchmark)
 
+    def test_empty_inventory_is_not_success(self):
+        with self.assertRaisesRegex(ValueError, "No supported"):
+            benchmark.benchmark(self.root)
+
+    def test_linked_tools_root_is_rejected(self):
+        real = self.root / "real"
+        self.tools.rename(real)
+        (real / "fixture.py").write_text("pass")
+        try:
+            self.tools.symlink_to(real, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(str(error))
+        with self.assertRaisesRegex(ValueError, "real directory"):
+            benchmark.inventory(self.root)
+
+    def test_nested_links_are_excluded(self):
+        (self.tools / "keep.py").write_text("pass")
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "excluded.py").write_text("pass")
+        try:
+            (self.tools / "nested").symlink_to(outside, target_is_directory=True)
+            (self.tools / "linked.py").symlink_to(outside / "excluded.py")
+        except OSError as error:
+            self.skipTest(str(error))
+        self.assertEqual(list(benchmark.inventory(self.root)), ["keep.py"])
+
+    def test_compiler_recursion_error_is_reported(self):
+        path = self.tools / "nested.py"
+        path.write_text("pass")
+        with patch("builtins.compile", side_effect=RecursionError):
+            row = benchmark.inspect_source(path.name, path, 1)
+        self.assertEqual(row["status"], "read_or_compile_error")
+
+    def test_percentile_boundary(self):
+        self.assertEqual(benchmark.percentile(list(range(1, 21)), .95), 19)
+        self.assertEqual(benchmark.percentile([0.125], .95), .125)
+
     def test_invalid_repeat_count(self):
         with self.assertRaises(ValueError):
             benchmark.benchmark(self.root, repeats=51)
