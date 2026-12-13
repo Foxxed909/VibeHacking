@@ -76,7 +76,6 @@ FULL_TOOLS = [
     ("phantom",          ["--url", "{t}"]),   # cookies / JWT header
     ("redirect",         ["--url", "{t}"]),   # /go open redirect
     ("axios",            ["--url", "{t}"]),   # IDOR on /api/user
-    ("traversal_sniper", ["--url", "{t}"]),   # /files traversal
     ("exploit_final",    ["--url", "{t}"]),   # stored XSS confirmer
     ("env_probe",        ["--url", "{t}"]),   # stack-trace / config leak
     ("key_stealer",      ["--url", "{t}"]),   # multi-vector key extraction

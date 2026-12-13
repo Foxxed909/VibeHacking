@@ -1,5 +1,7 @@
 # 🧰 VibeHacking Tool Catalog
 
+See [archived files](../backup/README.md) for retired entries.
+
 This guide groups selected tools by purpose. See the [full inventory](INVENTORY.md)
 for all Python modules, PowerShell scripts and Go programs. Interfaces vary.
 The shared framework and finding helpers are libraries. The dashboard generator
@@ -57,7 +59,6 @@ Who can do what — and who shouldn't.
 | `nextjs_rsc_audit` | **Next.js / Vercel Middleware Bypass (`CVE-2025-29927`), RSC & Server Actions Auditor** — tests `x-middleware-subrequest` auth bypass, React Server Components (`RSC: 1`) Flight payload leaks, `Next-Action` invocation, and `__NEXT_DATA__` / `/_next/data/<buildId>/*.json` exposure |
 | `leep` | Logic-flow / auth-bypass auditor |
 | `aukdoc` | Authentication boundary auditor — baseline-aware auth-bypass and privilege-escalation scanner |
-| `jwt_forge` | **Cryptographic JWT & token forgery auditor** — tests `alg:none` stripping, offline HS256/384/512 weak-secret cracking + live admin token forgery, and `kid` traversal/SQLi |
 | `axios` | IDOR / object-ID exposure scanner (path `/<id>` and query `?id=<id>` modes with soft-404 filtering) |
 | `random_roll` | Password-policy auditor — weak-password acceptance, lockout, enumeration |
 
@@ -70,8 +71,6 @@ Send malformed input, watch what breaks.
 | `fuzz_vibe` | URL parameter fuzzer |
 | `biz_logic` | Business-logic & parameter-pollution fuzzer |
 | `redirect` | Open-redirect scanner |
-| `traversal_sniper` | Path traversal / LFI for `.env` & config files. `--app-root <path>` adds precise absolute-path payloads when a stack trace leaks the real root |
-| `ssrf_probe` | Server-side request forgery (via computer-use / instruct endpoints) |
 | `prompt_injector` | LLM prompt-injection suite (targets `/api/chat`-style endpoints) |
 | `timebomb` | Timing-attack / timing-oracle detector |
 | `exploit_final` | **Reflected/stored XSS confirmer** — injects a unique canary, reads it back, and reports a finding only if it comes back *unescaped*. `--field` picks the body field, `--check-url` reads a stored-XSS surface |
@@ -154,7 +153,6 @@ test accounts you created.
 
 | Tool | Role |
 |------|------|
-| `credstuff` | Credential-stuffing / login brute-force auditor — learns the failure response, sprays a wordlist, reports working logins and lockout behavior |
 | `intruder` | Authenticated multi-account engine — cross-account IDOR, horizontal/vertical privilege escalation, session weaknesses |
 | `csrf_forge` | CSRF tester + PoC generator — confirms the bug from a simulated cross-site context, weighted against the cookie's SameSite attribute |
 | `xxe_raider` | XXE injection — local file read, SSRF via XXE, out-of-band exfiltration against a collaborator you control |

@@ -1,5 +1,7 @@
 # VibeHacking tool inventory
 
+Five files moved to [the archive](../backup/README.md). Their rows describe historical results. The current tree has 75 top-level Python files, including 70 CLI sweep entries.
+
 Snapshot of main at 863d4b7 on 13 December 2026. The table counts source files, including wrappers and libraries. It excludes tests, configuration, documentation and assets. Hyperion has two implementation files. The locked directory contains documentation only.
 
 ## Reading the results
@@ -21,13 +23,13 @@ The [Python 3.9 job](https://github.com/Foxxed909/VibeHacking/actions/runs/49127
 | [backer.py](backer.py) | Session backup | Exit 0 |
 | [benchmark.py](benchmark.py) | Offline source compilation benchmark | Exit 0 |
 | [biz_logic.py](biz_logic.py) | Business logic checks | Exit 0 |
-| [blind_sqli.py](blind_sqli.py) | Blind SQL injection assessment | Failed at startup |
+| [blind_sqli.py](../backup/TOOLS/blind_sqli.py) (archived) | Blind SQL injection assessment | Failed at startup |
 | [bot_breaker.py](bot_breaker.py) | Automated challenge handling | Exit 0 |
 | [cloud_scout.py](cloud_scout.py) | Cloud environment assessment | Exit 0 |
 | [codex_boot.py](codex_boot.py) | Workspace summary | Exit 0 |
 | [corscan.py](corscan.py) | Cross-origin policy checks | Exit 0 |
 | [credit_drain.py](credit_drain.py) | API quota assessment | Exit 0 |
-| [credstuff.py](credstuff.py) | Credential testing | Exit 0 |
+| [credstuff.py](../backup/TOOLS/credstuff.py) (archived) | Credential testing | Exit 0 |
 | [csrf_forge.py](csrf_forge.py) | Cross-site request forgery checks | Exit 0 |
 | [deep_extract.py](deep_extract.py) | Key exposure analysis | Exit 0 |
 | [deserial.py](deserial.py) | Unsafe deserialization assessment | Exit 0 |
@@ -41,7 +43,7 @@ The [Python 3.9 job](https://github.com/Foxxed909/VibeHacking/actions/runs/49127
 | [header_inject.py](header_inject.py) | HTTP header injection checks | Exit 0 |
 | [hyperion.py](hyperion.py) | Go performance test front end | Exit 0 |
 | [intruder.py](intruder.py) | Multi-account authorization review | Exit 0 |
-| [jwt_forge.py](jwt_forge.py) | JWT testing | Exit 0 |
+| [jwt_forge.py](../backup/TOOLS/jwt_forge.py) (archived) | JWT testing | Exit 0 |
 | [key_stealer.py](key_stealer.py) | API key exposure testing | Exit 0 |
 | [leep.py](leep.py) | Authentication flow review | Exit 0 |
 | [live_dashboard.py](live_dashboard.py) | Live monitoring interface | Exit 0 |
@@ -71,13 +73,13 @@ The [Python 3.9 job](https://github.com/Foxxed909/VibeHacking/actions/runs/49127
 | [smuggler.py](smuggler.py) | HTTP desynchronization checks | Exit 0 |
 | [spider.py](spider.py) | Web crawling | Exit 0 |
 | [ssrf_cloud.py](ssrf_cloud.py) | Cloud SSRF assessment | Exit 0 |
-| [ssrf_probe.py](ssrf_probe.py) | Server-side request forgery assessment | Failed at startup |
+| [ssrf_probe.py](../backup/TOOLS/ssrf_probe.py) (archived) | Server-side request forgery assessment | Failed at startup |
 | [ssti.py](ssti.py) | Template injection assessment | Exit 0 |
 | [storm.py](storm.py) | Traffic stress testing | Exit 0 |
 | [takeover.py](takeover.py) | Subdomain ownership checks | Exit 0 |
 | [timebomb.py](timebomb.py) | Timing differences | Exit 0 |
 | [timing_enum.py](timing_enum.py) | Login timing analysis | Exit 0 |
-| [traversal_sniper.py](traversal_sniper.py) | Path traversal assessment | Failed at startup |
+| [traversal_sniper.py](../backup/TOOLS/traversal_sniper.py) (archived) | Path traversal assessment | Failed at startup |
 | [vibe_agent.py](vibe_agent.py) | Agent interface | Exit 0 |
 | [vibe_api.py](vibe_api.py) | JSON endpoint load testing | Exit 0 |
 | [vibe_core.py](vibe_core.py) | Shared framework | Excluded |

@@ -66,7 +66,6 @@ jobs:
           python TOOLS/exploit_final.py --url http://127.0.0.1:3456/api/guestbook \
             --field text --check-url http://127.0.0.1:3456/ > xss.txt || true
           python TOOLS/key_stealer.py --url http://127.0.0.1:3456/ > keys.txt
-          python TOOLS/jwt_forge.py --url http://127.0.0.1:3456/api/admin > jwt.txt
           python TOOLS/openapi_scout.py --url http://127.0.0.1:3456/ > openapi.txt
           python TOOLS/smuggle_probe.py --url http://127.0.0.1:3456/ > smuggle.txt
           python TOOLS/hyperion.py --guard XXLMILLEAMEAN -t http://127.0.0.1:3456/ \
@@ -77,7 +76,6 @@ jobs:
           grep -q "MISSING: Content-Security-Policy" headers.txt
           grep -q "CONFIRMED XSS" xss.txt
           grep -q "KEY CANDIDATE" keys.txt
-          grep -q "CONFIRMED JWT BYPASS" jwt.txt
           grep -q "EXPOSED SCHEMA" openapi.txt
           grep -q "CACHEABLE SENSITIVE RESPONSE" smuggle.txt
           test -f reports/hyperion_metrics.json

@@ -255,14 +255,6 @@ class RedTeam(VibeTool):
             for lp in login_eps[:2]:
                 self._run_tool("nosqli", ["--url", self.base + lp, "--user-field", user_field,
                                           "--user", user or "admin"], "auth", label=f"nosqli({lp})")
-            if user:
-                self._run_tool("credstuff", ["--url", self.base + "/", "--login", login,
-                                             "--user", user, "--user-field", user_field], "auth")
-            if jwt and user:
-                protected = next((p for p in ("/api/admin", "/admin", "/api/me", "/account") if p in self.ep), "/api/admin")
-                self._run_tool("jwt_forge", ["--url", self.base + "/", "--login", login, "--user", user,
-                                            "--pass", password, "--user-field", user_field,
-                                            "--protected", protected], "auth")
         else:
             self.log("   (no login surface)")
 
@@ -297,15 +289,6 @@ class RedTeam(VibeTool):
         if self.mcp:
             self._run_tool("mcp_probe", ["--url", self.base + self.mcp, "--authed"], "mcp")
 
-        # Phase 5 — GET-param SQLi on discovered params.
-        tested = 0
-        for path, e in self.ep.items():
-            for prm in list(e["params"])[:1]:
-                if tested >= 3:
-                    break
-                url = f"{self.base}{path}?{urllib.parse.urlencode({prm: 'test'})}"
-                self._run_tool("blind_sqli", ["--url", url, "--param", prm], "inject", label=f"blind_sqli({prm})")
-                tested += 1
 
         # Summary.
         self.log("=" * 52)

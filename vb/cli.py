@@ -57,7 +57,6 @@ MENU_ITEMS = [
     ("Header security audit", "vibe_headers"),
     ("Ghost sensitive asset finder", "ghost"),
     ("Leep auth-flow audit", "leep"),
-    ("JWT Forge cryptographic audit", "jwt_forge"),
     ("Storm URL check", "storm_check"),
     ("Report dashboard", "report"),
     ("SARIF 2.1.0 & JUnit export", "sarif"),
@@ -338,7 +337,7 @@ def _interactive():
         url = _prompt("Target URL")
         seconds = _prompt("Seconds", "60")
         return _route_vibe(["noloader", "-urlx", url, f"t-{seconds}"]) if url else 2
-    if action in {"ash", "spider", "openapi_scout", "vibe_headers", "ghost", "leep", "jwt_forge"}:
+    if action in {"ash", "spider", "openapi_scout", "vibe_headers", "ghost", "leep"}:
         url = _prompt("Target URL")
         return _run_tool(action, ["--url", url]) if url else 2
     if action == "storm_check":
