@@ -626,6 +626,13 @@ def main():
         print("[PASS] Vercel adapter: preview mode, fail-closed runs, and dashboard auth")
 
     # 4. Tool --help sweep -------------------------------------------------
+    checks += 1
+    code, err = run(["-m", "unittest", "discover", "-s", "tests", "-p", "test_wrapper_status.py"])
+    if code:
+        failures.append(f"Wrapper status regression: {err.strip()[-500:]}")
+    else:
+        print("[PASS] Wrapper exit codes and output streams")
+
     for module in sorted(LIBRARY_CHECKS):
         checks += 1
         code, err = run([os.path.join("TOOLS", module)])
