@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Offline source-health benchmark. Never imports or executes tool modules."""
 import argparse
+from collections import Counter
 import hashlib
 import json
+import math
 import platform
 import statistics
 import sys
@@ -14,23 +16,27 @@ MAX_SOURCE_BYTES = 2 * 1024 * 1024
 
 
 def inventory(root):
-    tools = Path(root) / "TOOLS"
+    tools = Path(root).resolve() / "TOOLS"
+    if tools.is_symlink():
+        raise ValueError("TOOLS must be a real directory")
     if not tools.is_dir():
         raise ValueError("Checkout has no TOOLS directory")
     files = {}
     for path in sorted(tools.rglob("*")):
         if path.suffix not in {".py", ".go", ".ps1", ".js", ".sh"}:
             continue
-        if path.is_symlink() or any(p.is_symlink() for p in path.parents if p != tools.parent):
+        if path.is_symlink():
             continue
         if path.is_file():
             files[path.relative_to(tools).as_posix()] = path
+    if not files:
+        raise ValueError("No supported source files found in TOOLS")
     return files
 
 
 def percentile(samples, fraction):
     ordered = sorted(samples)
-    index = max(0, min(len(ordered) - 1, int(len(ordered) * fraction + 0.999999) - 1))
+    index = max(0, min(len(ordered) - 1, math.ceil(len(ordered) * fraction) - 1))
     return round(ordered[index], 4)
 
 
@@ -56,7 +62,7 @@ def inspect_source(name, path, repeats):
                    compile_p95_ms=percentile(samples, 0.95), samples=repeats)
     except SyntaxError as error:
         row.update(status="syntax_fail", error_type=type(error).__name__, line=error.lineno)
-    except (OSError, ValueError, OverflowError) as error:
+    except (OSError, ValueError, OverflowError, RecursionError) as error:
         row.update(status="read_or_compile_error", error_type=type(error).__name__)
     return row
 
@@ -72,19 +78,18 @@ def benchmark(root=ROOT, repeats=7, selected=None, compare_root=None):
     else:
         names = list(files)
     rows = [inspect_source(name, files[name], repeats) for name in names]
-    summary = {status: sum(row["status"] == status for row in rows)
-               for status in sorted({row["status"] for row in rows})}
+    summary = dict(sorted(Counter(row["status"] for row in rows).items()))
     result = {"schema_version": 1, "benchmark": "offline_source_health",
               "python_version": platform.python_version(), "platform": platform.system(),
               "repeats": repeats, "summary": summary, "files": rows,
               "limitations": "Compilation timing is not execution speed, detection accuracy or operational effectiveness. No tool code is executed."}
     if compare_root is not None:
         other = inventory(compare_root)
-        common = set(files) & set(other)
+        shared = len(files.keys() & other.keys())
         result["inventory_comparison"] = {
             "current_count": len(files), "reference_count": len(other),
-            "shared_count": len(common), "current_only_count": len(set(files) - set(other)),
-            "reference_only_count": len(set(other) - set(files))}
+            "shared_count": shared, "current_only_count": len(files) - shared,
+            "reference_only_count": len(other) - shared}
     return result
 
 

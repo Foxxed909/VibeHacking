@@ -1,7 +1,10 @@
 name: Offline source benchmark
 on:
   pull_request:
-    branches: [internal]
+    paths:
+      - 'TOOLS/**'
+      - 'tests/test_source_benchmark.py'
+      - '.github/workflows/source-benchmark.yml'
   workflow_dispatch:
 permissions:
   contents: read
