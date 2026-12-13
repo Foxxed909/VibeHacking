@@ -73,9 +73,9 @@ MAX_EXTERNAL_MAELSTROM_RPS = 9999.99
 ATTACK_PHASES = [
     ("Recon & Discovery", ["bot_breaker", "ash", "spider", "ghost", "api_finder", "openapi_scout", "cloud_scout"]),
     ("Headers, Edge & Transport", ["vibe_headers", "corscan", "phantom", "header_inject", "smuggle_probe", "waf_evade"]),
-    ("Auth, Middleware & Access Control", ["nextjs_rsc_audit", "leep", "aukdoc", "jwt_forge", "axios", "random_roll"]),
+    ("Auth, Middleware & Access Control", ["nextjs_rsc_audit", "leep", "aukdoc", "axios", "random_roll"]),
     ("Injection & Input", ["authdoc", "fuzz_vibe", "biz_logic", "redirect",
-                            "traversal_sniper", "ssrf_probe", "prompt_injector", "timebomb"]),
+                            "prompt_injector", "timebomb"]),
     ("Secrets, Asymmetric & Data Exposure", ["asymmetric_probe", "env_probe", "deep_extract", "key_stealer", "credit_drain"]),
 ]
 

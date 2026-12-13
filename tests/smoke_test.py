@@ -130,25 +130,14 @@ def main():
     except Exception as e:  # noqa: BLE001
         failures.append(f"case-insensitive header check errored: {e}")
 
-    # 1d. Phantom JWT header alg:none & weak-secret detection ---------------
+    # Archived modules must be unchanged and outside active tool discovery.
     checks += 1
-    try:
-        import phantom  # noqa: E402
-        import jwt_forge  # noqa: E402
+    code, err = run(["-m", "unittest", "discover", "-s", "tests", "-p", "test_archive.py"])
+    if code:
+        failures.append(f"Archive integrity: {err.strip()[-500:]}")
+    else:
+        print("[PASS] Archived files match the baseline and are absent from TOOLS")
 
-        p = phantom.Phantom()
-        forged_none = jwt_forge._forge_jwt({"alg": "none", "typ": "JWT"}, {"sub": 1, "role": "admin"}, alg_mode="none")
-        forged_weak = jwt_forge._forge_jwt({"alg": "HS256", "typ": "JWT"}, {"sub": 1, "role": "admin"}, secret=b"secret")
-        issues_none = p._audit_jwt(forged_none)
-        issues_weak = p._audit_jwt(forged_weak)
-        has_none = any("alg:none" in msg for msg, _ in issues_none)
-        has_weak = any("weak/default secret" in msg for msg, _ in issues_weak)
-        if not (has_none and has_weak):
-            failures.append(f"Phantom JWT audit missed alg:none ({has_none}) or weak secret ({has_weak})")
-        else:
-            print("[PASS] Phantom detects JWT alg:none in header and weak HS256 secret")
-    except Exception as e:  # noqa: BLE001
-        failures.append(f"Phantom JWT check errored: {e}")
 
     # 1e. SARIF 2.1.0 builder validation -----------------------------------
     checks += 1

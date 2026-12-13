@@ -113,7 +113,7 @@ ATTACK_PHASES = [
     ("Headers & Transport", ["vibe_headers", "corscan", "phantom", "header_inject"]),
     ("Auth & Access Control", ["leep", "aukdoc", "axios", "random_roll"]),
     ("Injection & Input", ["authdoc", "fuzz_vibe", "biz_logic", "redirect",
-                            "traversal_sniper", "ssrf_probe", "prompt_injector", "timebomb"]),
+                            "prompt_injector", "timebomb"]),
     ("Secrets & Data Exposure", ["env_probe", "deep_extract", "key_stealer", "credit_drain"]),
 ]
 
