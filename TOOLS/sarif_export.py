@@ -11,6 +11,7 @@ Supports `--fail-on {critical,high,medium,low}` to act as a CI/CD pipeline gate.
 """
 import argparse
 import datetime
+import glob
 import json
 import os
 import re
@@ -63,6 +64,8 @@ class SarifExporter(VibeTool):
                     except json.JSONDecodeError as exc:
                         raise ValueError(f"Invalid findings.jsonl line {number}") from exc
                     if not isinstance(item, dict):
+                        if shared:
+                            continue  # Legacy streams may contain JSON placeholders.
                         raise ValueError(f"Expected object on findings.jsonl line {number}")
                     item = sanitize_data(item)
                     if str(item.get("tool", "")).lower() == "sarif exporter":
@@ -101,6 +104,40 @@ class SarifExporter(VibeTool):
                         })
             except (OSError, json.JSONDecodeError) as exc:
                 raise ValueError("Cannot read shared Senoria findings") from exc
+
+        # Legacy shared logs have no reliable target association.
+        if not findings and not os.path.exists(jsonl_path):
+            session_target = "unknown"
+            for log_file in sorted(glob.glob(os.path.join(log_dir, "*_session.log"))):
+                base = os.path.basename(log_file)
+                tool_stem = base.replace("_session.log", "")
+                if tool_stem in ("lmx", "sarif_exporter", "sarif exporter"):
+                    continue
+                try:
+                    with open(log_file, "r", encoding="utf-8", errors="replace") as fh:
+                        for line in fh:
+                            m = re.search(r"\[(🔴 CRITICAL|🔥 HACK)\]\s*(.+)$", line.strip())
+                            if not m:
+                                continue
+                            tag, msg = m.group(1), m.group(2).strip()
+                            sev = "critical" if "CRITICAL" in tag else "high"
+                            title = f"{tool_stem.upper()}: {msg[:100]}"
+                            key = (tool_stem, title, session_target)
+                            if key not in seen:
+                                seen.add(key)
+                                findings.append({
+                                    "timestamp": "",
+                                    "tool": tool_stem,
+                                    "title": sanitize_text(title),
+                                    "severity": sev,
+                                    "location": sanitize_text(session_target),
+                                    "evidence": sanitize_text(msg),
+                                    "recommendation": "Review the affected endpoint and apply defense-in-depth controls.",
+                                    "cwe": "unclassified",
+                                    "owasp": "unclassified",
+                                })
+                except OSError as exc:
+                    raise ValueError('Cannot read legacy log') from exc
 
         return findings
 
