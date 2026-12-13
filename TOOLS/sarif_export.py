@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -85,9 +86,13 @@ class SarifExporter(VibeTool):
             try:
                 with open(senoria_json, "r", encoding="utf-8") as fh:
                     data = json.load(fh)
-                for f in data.get("findings", []):
+                if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+                    raise ValueError("Expected a findings list in the shared report")
+                for f in data["findings"]:
+                    if not isinstance(f, dict):
+                        raise ValueError("Expected a finding object in the shared report")
                     title = f"Senoria: {f.get('kind', 'Secret')} at line {f.get('line', 1)}"
-                    loc = f.get("url", data.get("target", ""))
+                    loc = str(f.get("url") or data.get("target") or "")
                     key = ("Senoria", title, loc)
                     if key not in seen:
                         seen.add(key)
@@ -95,7 +100,7 @@ class SarifExporter(VibeTool):
                             "timestamp": data.get("generated_at", ""),
                             "tool": "Senoria",
                             "title": sanitize_text(title),
-                            "severity": f.get("severity", "high").lower(),
+                            "severity": f.get("severity", "high"),
                             "location": sanitize_text(loc),
                             "evidence": sanitize_text(f.get("evidence", "")),
                             "recommendation": "Rotate the exposed credential immediately and remove it from public bundles.",
@@ -170,22 +175,13 @@ class SarifExporter(VibeTool):
                     },
                 }
 
-            loc_uri = str(f.get("location") or "http://localhost/")
+            loc_uri = f.get("location")
             results.append({
                 "ruleId": rule_id,
                 "level": SARIF_LEVEL.get(sev, "warning"),
                 "message": {
                     "text": f"[{sev.upper()}] {f.get('title', '')} — Evidence: {f.get('evidence', '')}"
                 },
-                "locations": [
-                    {
-                        "physicalLocation": {
-                            "artifactLocation": {
-                                "uri": loc_uri,
-                            }
-                        }
-                    }
-                ],
                 "properties": {
                     "severity": sev,
                     "tool": f.get("tool", ""),
@@ -194,6 +190,10 @@ class SarifExporter(VibeTool):
                     "recommendation": f.get("recommendation", ""),
                 },
             })
+            if loc_uri and loc_uri != "unknown":
+                results[-1]["locations"] = [
+                    {"physicalLocation": {"artifactLocation": {"uri": str(loc_uri)}}}
+                ]
 
         return {
             "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
@@ -249,37 +249,18 @@ class SarifExporter(VibeTool):
                     f"Recommendation: {f.get('recommendation', '')}"
                 )
 
+        # XML 1.0 disallows control characters often found in console evidence.
+        invalid = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+        for node in suites.iter():
+            for name, value in node.attrib.items():
+                node.set(name, invalid.sub("\ufffd", value))
+            if node.text:
+                node.text = invalid.sub("\ufffd", node.text)
         tree = ET.ElementTree(suites)
         os.makedirs(os.path.dirname(os.path.abspath(junit_path)), exist_ok=True)
         tree.write(junit_path, encoding="utf-8", xml_declaration=True)
 
-    def run(self, log_dir=None, sarif_out=None, junit_out=None, json_out=None, fail_on="none"):
-        self.banner()
-        log_dir = log_dir or self.log_dir
-        reports_dir = os.path.join(_root, "reports")
-        os.makedirs(reports_dir, exist_ok=True)
-
-        sarif_path = sarif_out or os.path.join(reports_dir, "vibe.sarif")
-        junit_path = junit_out or os.path.join(reports_dir, "vibe-junit.xml")
-        summary_path = json_out or os.path.join(reports_dir, "findings_summary.json")
-
-        try:
-            findings = self._collect_findings(log_dir)
-        except (OSError, ValueError) as exc:
-            self.log(f"Cannot read report inputs: {exc}", "fail")
-            return 2
-        counts = {sev: 0 for sev in SEVERITY_RANK}
-        for f in findings:
-            s = str(f.get("severity", "medium")).lower()
-            counts[s] = counts.get(s, 0) + 1
-
-        sarif_doc = self.build_sarif(findings)
-        os.makedirs(os.path.dirname(os.path.abspath(sarif_path)), exist_ok=True)
-        with open(sarif_path, "w", encoding="utf-8") as fh:
-            json.dump(sarif_doc, fh, indent=2)
-
-        self.write_junit_xml(findings, junit_path)
-
+    def _write_reports(self, findings, counts, sarif_path, junit_path, summary_path):
         summary_doc = {
             "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "version": FRAMEWORK_VERSION,
@@ -287,9 +268,55 @@ class SarifExporter(VibeTool):
             "counts_by_severity": counts,
             "findings": findings,
         }
-        os.makedirs(os.path.dirname(os.path.abspath(summary_path)), exist_ok=True)
-        with open(summary_path, "w", encoding="utf-8") as fh:
-            json.dump(summary_doc, fh, indent=2)
+        # Stage all formats before replacing any previous output.
+        staged = {}
+        try:
+            for path in (sarif_path, summary_path, junit_path):
+                folder = os.path.dirname(os.path.abspath(path))
+                os.makedirs(folder, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=folder, delete=False) as fh:
+                    staged[path] = fh.name
+            for path, doc in ((sarif_path, self.build_sarif(findings)), (summary_path, summary_doc)):
+                with open(staged[path], "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh, indent=2, allow_nan=False)
+            self.write_junit_xml(findings, staged[junit_path])
+            for path, temp in staged.items():
+                os.replace(temp, path)
+        finally:
+            for temp in staged.values():
+                try:
+                    os.unlink(temp)
+                except FileNotFoundError:
+                    pass
+
+    def run(self, log_dir=None, sarif_out=None, junit_out=None, json_out=None, fail_on="none"):
+        self.banner()
+        log_dir = log_dir or self.log_dir
+        reports_dir = os.path.join(_root, "reports")
+
+        sarif_path = sarif_out or os.path.join(reports_dir, "vibe.sarif")
+        junit_path = junit_out or os.path.join(reports_dir, "vibe-junit.xml")
+        summary_path = json_out or os.path.join(reports_dir, "findings_summary.json")
+
+        try:
+            paths = [os.path.normcase(os.path.realpath(p)) for p in
+                     (sarif_path, junit_path, summary_path, os.path.join(log_dir, "findings.jsonl"),
+                      os.path.join(reports_dir, "senoria_findings.json"))]
+            if len(set(paths)) != len(paths) or any(os.path.isdir(p) for p in paths[:3]):
+                raise ValueError("Report outputs must be distinct from each other and input files")
+            findings = self._collect_findings(log_dir)
+            counts = dict.fromkeys(SEVERITY_RANK, 0)
+            for row in findings:
+                severity = str(row.get("severity", "medium")).strip().lower()
+                if severity not in counts:
+                    raise ValueError("Unrecognized finding severity")
+                row["severity"] = severity
+                row["title"] = str(row.get("title") or "Finding")
+                counts[severity] += 1
+            self._write_reports(findings, counts, sarif_path, junit_path, summary_path)
+        except (OSError, ValueError) as exc:
+            self.log(f"Cannot export report: {exc}", "fail")
+            return 2
 
         self.log(f"Compiled {len(findings)} structured finding(s): {counts}", "info")
         self.log(f"SARIF 2.1.0 report : {sarif_path}", "pass")
@@ -298,10 +325,10 @@ class SarifExporter(VibeTool):
 
         if fail_on and fail_on != "none":
             threshold = SEVERITY_RANK.get(fail_on.lower(), 99)
-            breaches = [f for f in findings if SEVERITY_RANK.get(str(f.get("severity", "")).lower(), 0) >= threshold]
+            breaches = sum(counts[key] for key, rank in SEVERITY_RANK.items() if rank >= threshold)
             if breaches:
                 self.log(
-                    f"CI/CD Gate FAILED: {len(breaches)} finding(s) at or above '{fail_on.upper()}' severity.",
+                    f"CI/CD Gate FAILED: {breaches} finding(s) at or above '{fail_on.upper()}' severity.",
                     "fail",
                 )
                 return 1
