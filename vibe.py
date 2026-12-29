@@ -264,6 +264,36 @@ def _build_multi_command(args, target, target_count):
             cmd += ["-H", header]
         return cmd
 
+    if args.multi_command == "skyler":
+        cmd = [sys.executable, os.path.join(ROOT_DIR, "vibe.py"), "skyler", "-t", target]
+        if getattr(args, "guard", ""):
+            cmd += ["--guard", args.guard]
+        if args.duration:
+            cmd += ["-d", args.duration]
+        rate = args.rate
+        if args.rate_mode == "total":
+            rate = _split_total_rate(args.rate, target_count)
+        if rate:
+            cmd += ["-r", rate]
+        workers = args.workers
+        if args.worker_mode == "total":
+            workers = _split_total_workers(args.workers, target_count)
+        if workers:
+            cmd += ["-w", str(workers)]
+        if getattr(args, "profile", ""):
+            cmd += ["--profile", args.profile]
+        if getattr(args, "endpoints", ""):
+            cmd += ["--endpoints", args.endpoints]
+        if args.method:
+            cmd += ["-m", args.method]
+        if args.timeout:
+            cmd += ["--timeout", args.timeout]
+        if args.payload:
+            cmd += ["-p", args.payload]
+        for header in args.header or []:
+            cmd += ["-H", header]
+        return cmd
+
     raise ValueError(f"unsupported multi command: {args.multi_command}")
 
 
@@ -660,6 +690,20 @@ def run_vibe():
         help="Arguments forwarded to Hyperion, e.g. --guard XXLMILLEAMEAN -t http://localhost:3456/ -d 10s -r 2000 --profile ramp",
     )
 
+    # Command: skyler — next-gen engine (multi-target, scenarios, adaptive rate-finding)
+    skyler_parser = subparsers.add_parser(
+        "skyler",
+        help="Run the guarded Skyler multi-target/adaptive load & SLO engine (requires --guard SKYLERORIONCASCADE)",
+    )
+    skyler_parser.add_argument(
+        "skyler_args",
+        nargs=argparse.REMAINDER,
+        help=(
+            "Arguments forwarded to Skyler, e.g. --guard SKYLERORIONCASCADE -t http://localhost:3456/ "
+            "-d 10s -r 2000 --profile ramp --adaptive --scenario scenario.json -t http://localhost:3457/"
+        ),
+    )
+
     # Command: bot (Bot Breaker — AI-Agent "Are You a Robot?" Solver & Evasion Engine)
     bot_parser = subparsers.add_parser(
         "bot",
@@ -761,6 +805,27 @@ def run_vibe():
     multi_hyperion.add_argument("-p", "--payload", default="", help="Optional payload file")
     multi_hyperion.add_argument("-H", "--header", action="append", default=[], help="Custom header, e.g. 'Name: value'. Repeatable.")
 
+    multi_skyler = multi_sub.add_parser("skyler", help="Run guarded Skyler against multiple local/private URLs")
+    add_multi_target_args(multi_skyler)
+    multi_skyler.add_argument("-g", "--guard", default="", help="Required Skyler authorization guard code")
+    multi_skyler.add_argument("-d", "--duration", default="", help="Test duration, e.g. 10s")
+    multi_skyler.add_argument("-r", "--rate", default="", help="Target rate. Default rate mode splits this total across targets.")
+    multi_skyler.add_argument("-w", "--workers", default="", help="Worker count. Default worker mode splits this total across targets.")
+    multi_skyler.add_argument(
+        "-P",
+        "--profile",
+        default="constant",
+        choices=("constant", "ramp", "step", "spike", "sawtooth", "stress-knee"),
+        help="Load profile",
+    )
+    multi_skyler.add_argument("--endpoints", default="", help="Comma-separated subpaths on each target")
+    multi_skyler.add_argument("--rate-mode", choices=("total", "per-target"), default="total", help="Treat -r as total budget or per-target budget")
+    multi_skyler.add_argument("--worker-mode", choices=("total", "per-target"), default="total", help="Treat -w as total workers or per-target workers")
+    multi_skyler.add_argument("-m", "--method", default="", help="HTTP method")
+    multi_skyler.add_argument("--timeout", default="", help="Per-request timeout")
+    multi_skyler.add_argument("-p", "--payload", default="", help="Optional payload file")
+    multi_skyler.add_argument("-H", "--header", action="append", default=[], help="Custom header, e.g. 'Name: value'. Repeatable.")
+
     # Command: trust
     trust_parser = subparsers.add_parser("trust", help="Manage the authorized load-test target allowlist")
     trust_sub = trust_parser.add_subparsers(dest="trust_action")
@@ -802,6 +867,10 @@ def run_vibe():
         raw_hyperion_args = argv[1:]
         args = parser.parse_args(["hyperion"])
         args.hyperion_args = raw_hyperion_args[1:] if raw_hyperion_args[:1] == ["--"] else raw_hyperion_args
+    elif argv[:1] == ["skyler"]:
+        raw_skyler_args = argv[1:]
+        args = parser.parse_args(["skyler"])
+        args.skyler_args = raw_skyler_args[1:] if raw_skyler_args[:1] == ["--"] else raw_skyler_args
     else:
         args = parser.parse_args(argv)
 
@@ -1051,6 +1120,14 @@ def run_vibe():
         print("[*] Launching Hyperion guarded resilience & SLO engine...")
         sys.stdout.flush()
         return run_tool(["TOOLS/hyperion.py", *forwarded]).returncode
+
+    elif args.command == "skyler":
+        forwarded = list(args.skyler_args)
+        if forwarded and forwarded[0] == "--":
+            forwarded = forwarded[1:]
+        print("[*] Launching Skyler guarded multi-target/adaptive load & SLO engine...")
+        sys.stdout.flush()
+        return run_tool(["TOOLS/skyler.py", *forwarded]).returncode
 
     elif args.command == "bot":
         cmd = ["TOOLS/bot_breaker.py", "--url", args.url]
